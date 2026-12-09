@@ -83,6 +83,18 @@ To restrict access to a specific subnet:
 .\scripts\register_task.ps1 -Unregister
 ```
 
+### Windows Service Registration (Dedicated Non-Interactive User)
+
+To run as a Windows Service under a dedicated least-privilege account (interactive/RDP logon denied, `SeServiceLogonRight` granted) using [NSSM](https://nssm.cc/):
+
+```powershell
+# Register (run as Administrator)
+.\scripts\register_service.ps1
+
+# Unregister (optionally remove the dedicated user with -RemoveUser)
+.\scripts\register_service.ps1 -Unregister -RemoveUser
+```
+
 ## API Usage
 
 Once running, connect from any OpenAI-compatible client on your LAN:

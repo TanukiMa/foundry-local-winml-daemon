@@ -46,7 +46,8 @@ A background daemon service running on Windows 11 that utilizes the official PyP
 ├── scripts/
 │   ├── run_daemon.ps1         # Launcher wrapper invoked by Task Scheduler (thin OS layer)
 │   ├── setup_network.ps1      # portproxy & Windows Firewall setup (requires Admin)
-│   └── register_task.ps1      # Task Scheduler daemon registration/unregistration script
+│   ├── register_task.ps1      # Task Scheduler daemon registration/unregistration script
+│   └── register_service.ps1   # Windows Service registration with dedicated non-interactive user
 └── logs/                      # Runtime log output directory (gitignored)
 ```
 

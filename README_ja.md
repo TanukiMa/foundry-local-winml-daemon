@@ -84,6 +84,18 @@ LAN 内の他ホストから `public_port` へアクセスできるよう、`por
 .\scripts\register_task.ps1 -Unregister
 ```
 
+### Windows サービス登録（対話ログオン不可の専用ユーザー）
+
+[NSSM](https://nssm.cc/) を使用し、対話ログオン・RDP ログオンを禁止した専用の最小権限ユーザー（`foundry-daemon`）で Windows サービスとして登録することも可能です：
+
+```powershell
+# 登録（管理者権限の PowerShell で実行）
+.\scripts\register_service.ps1
+
+# 登録解除（-RemoveUser を付けると専用ユーザーも削除）
+.\scripts\register_service.ps1 -Unregister -RemoveUser
+```
+
 ## API 利用例
 
 起動後、LAN 内の他ホスト（またはローカル）から OpenAI 互換クライアントで接続できます。
