@@ -1,0 +1,39 @@
+{
+  "server": {
+    "internal_host": "127.0.0.1",
+    "internal_port": 8001,
+    "public_port": 8000
+  },
+  "runtime": {
+    "device": "auto",
+    "strict_device": false,
+    "app_name": "foundry-local-winml-daemon",
+    "model_cache_dir": "data/model_cache",
+    "log_level": "INFO"
+  },
+  "model": {
+    "alias": "phi-4-mini",
+    "device_aliases": {
+      "npu": "phi-4-mini",
+      "gpu": "qwen2.5-7b-instruct",
+      "cpu": "phi-4-mini"
+    },
+    "variant_id": null,
+    "auto_download": true
+  },
+  "parameters": {
+    "context_length": 4096,
+    "max_tokens": 1024,
+    "temperature": 0.7,
+    "top_p": 0.9,
+    "top_k": 40,
+    "repetition_penalty": 1.0,
+    "seed": null
+  },
+  "logging": {
+    "dir": "logs",
+    "filename": "foundry_daemon.log",
+    "max_bytes": 10485760,
+    "backup_count": 5
+  }
+}

@@ -1,0 +1,102 @@
+# Foundry Local WinML Daemon
+
+A Windows 11 background daemon powered by the official PyPI `foundry-local-sdk-winml` package. It loads local LLMs (NPU / GPU / CPU) in-process and exposes an OpenAI-compatible REST API (`/v1/chat/completions`, `/v1/models`, etc.) to hosts on the local network (LAN).
+
+> 日本語版ドキュメント: [README_ja.md](README_ja.md)
+
+## Architecture
+
+- **OS Control Layer (PowerShell)**: Scripts in `scripts/` handle Windows Task Scheduler registration, synchronous daemon launching, `netsh interface portproxy` rules, and Windows Defender Firewall configuration.
+- **LLM Runtime Control Layer (Python)**: `src/foundry_daemon/` handles `config/config.json` validation, Execution Provider (EP) registration & discovery (`discover_eps()`), automatic device selection (`auto` / `npu` / `gpu` / `cpu`), per-device model alias resolution (`device_aliases`), context length & inference parameter control, and OpenAI-compatible web service lifecycle management.
+- **Single Source of Truth (SSOT)**: Both PowerShell scripts and the Python daemon read from the same `config/config.json`.
+
+## Prerequisites
+
+- Windows 11
+- Python 3.11+
+- [`uv`](https://docs.astral.sh/uv/) (dependency and virtual environment management)
+- PowerShell 7 (`pwsh.exe`) or Windows PowerShell (`powershell.exe`)
+
+## Setup
+
+### 1. Install Dependencies
+
+```powershell
+uv sync
+```
+
+> **Note**: Never install `foundry-local-sdk` alongside `foundry-local-sdk-winml` in the same environment due to conflicting dependencies.
+
+### 2. Create Configuration
+
+Copy the template and edit it for your environment:
+
+```powershell
+Copy-Item config\config.example.json config\config.json
+```
+
+Key configuration options (`config/config.json`):
+
+| Section | Key | Description | Default Example |
+| :--- | :--- | :--- | :--- |
+| `server` | `internal_host` / `internal_port` | Bind address for the SDK web service | `127.0.0.1` / `8001` |
+| `server` | `public_port` | Public LAN port forwarded via `portproxy` | `8000` |
+| `runtime` | `device` | Target hardware (`auto` / `npu` / `gpu` / `cpu`). `auto` detects registered EPs via `discover_eps()` (`npu` -> `gpu` -> `cpu`). | `auto` |
+| `runtime` | `strict_device` | Fail with non-zero exit if no matching variant exists | `false` |
+| `model` | `alias` | Default catalog model alias | `phi-4-mini` |
+| `model` | `device_aliases` | Per-device model alias map (e.g. `npu`, `gpu`, `cpu`) | `{"npu": "phi-4-mini", "gpu": "qwen2.5-7b-instruct"}` |
+| `model` | `variant_id` | Explicit variant ID override (takes precedence over `alias` / `device_aliases`) | `null` |
+| `model` | `auto_download` | Automatically download via `model.download()` if not cached | `true` |
+| `parameters` | `context_length` | Override `search.max_length` in `genai_config.json` | `4096` |
+
+## Operations
+
+### Network Setup (Requires Administrator)
+
+Configure `portproxy` and Windows Defender Firewall so LAN hosts can reach `public_port`:
+
+```powershell
+.\scripts\setup_network.ps1
+```
+
+To restrict access to a specific subnet:
+
+```powershell
+.\scripts\setup_network.ps1 -RemoteAddress "192.168.1.0/24"
+```
+
+### Manual Foreground Run
+
+```powershell
+.\scripts\run_daemon.ps1
+```
+
+### Task Scheduler Registration (Auto-Start at Boot)
+
+> **Important (NPU Driver Access)**: Intel NPU (Intel AI Boost) drivers often fail to initialize in Session 0 (`SYSTEM` account). `register_task.ps1` registers the task under a local user account with NPU driver access.
+
+```powershell
+# Register
+.\scripts\register_task.ps1
+
+# Unregister
+.\scripts\register_task.ps1 -Unregister
+```
+
+## API Usage
+
+Once running, connect from any OpenAI-compatible client on your LAN:
+
+```bash
+# List models
+curl http://<Windows_IP>:8000/v1/models
+
+# Chat completions
+curl http://<Windows_IP>:8000/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "phi-4-mini",
+    "messages": [{"role": "user", "content": "Hello!"}],
+    "stream": false
+  }'
+```

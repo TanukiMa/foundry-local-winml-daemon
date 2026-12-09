@@ -1,0 +1,15 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# Operational config, logs, and model cache (AGENTS.md)
+config/config.json
+logs/
+data/
+*.bak
