@@ -19,7 +19,15 @@ A Windows 11 background daemon powered by the official PyPI `foundry-local-sdk-w
 
 ## Setup
 
-### 1. Install Dependencies
+### Quick Install (One-Liner)
+
+```powershell
+irm https://raw.githubusercontent.com/Matan/foundry-local-winml-daemon/master/scripts/install.ps1 | iex
+```
+
+> **Note**: This installs `uv` (if missing), clones the repository to `%LOCALAPPDATA%\foundry-local-winml-daemon` (override with `$env:FOUNDRY_DAEMON_HOME`), runs `uv sync --frozen`, and creates `config/config.json`.
+
+### 1. Manual Install Dependencies
 
 ```powershell
 uv sync

@@ -19,7 +19,15 @@ Windows 11 上で公式 PyPI パッケージ `foundry-local-sdk-winml` を使用
 
 ## セットアップ
 
-### 1. 依存関係のインストール
+### クイックインストール（ワンライナー）
+
+```powershell
+irm https://raw.githubusercontent.com/Matan/foundry-local-winml-daemon/master/scripts/install.ps1 | iex
+```
+
+> **補足**: 未導入の場合は `uv` を自動インストールし、`%LOCALAPPDATA%\foundry-local-winml-daemon`（`$env:FOUNDRY_DAEMON_HOME` で変更可）へクローンして `uv sync --frozen` と `config/config.json` の初期作成を行います。
+
+### 1. 手動での依存関係インストール
 
 ```powershell
 uv sync
