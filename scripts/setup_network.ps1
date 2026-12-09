@@ -1,7 +1,11 @@
 #Requires -RunAsAdministrator
 [CmdletBinding()]
 param(
+    [ValidateSet("Enable", "Disable", "Uninstall")]
+    [string]$Action = "Enable",
+
     [string]$ConfigPath,
+
     [string[]]$RemoteAddress = @("LocalSubnet")
 )
 
@@ -21,9 +25,34 @@ $Config = Get-Content -Path $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
 $InternalHost = [string]$Config.server.internal_host
 $InternalPort = [int]$Config.server.internal_port
 $PublicPort = [int]$Config.server.public_port
+$RuleName = "FoundryLocalWinMLDaemon-TCP-$PublicPort"
 
-Write-Host "Configuring portproxy: 0.0.0.0:$PublicPort -> ${InternalHost}:$InternalPort"
-# Idempotently remove any existing rule on PublicPort
+if ($Action -eq "Disable") {
+    Write-Host "Disabling external access on port $PublicPort..."
+    netsh interface portproxy delete v4tov4 listenaddress=0.0.0.0 listenport=$PublicPort 2>$null | Out-Null
+    $ExistingRule = Get-NetFirewallRule -DisplayName $RuleName -ErrorAction SilentlyContinue
+    if ($ExistingRule) {
+        Disable-NetFirewallRule -DisplayName $RuleName | Out-Null
+        Write-Host "Disabled firewall rule '$RuleName'."
+    }
+    Write-Host "External access disabled."
+    exit 0
+}
+
+if ($Action -eq "Uninstall") {
+    Write-Host "Removing network configuration for port $PublicPort..."
+    netsh interface portproxy delete v4tov4 listenaddress=0.0.0.0 listenport=$PublicPort 2>$null | Out-Null
+    $ExistingRule = Get-NetFirewallRule -DisplayName $RuleName -ErrorAction SilentlyContinue
+    if ($ExistingRule) {
+        Remove-NetFirewallRule -DisplayName $RuleName | Out-Null
+        Write-Host "Removed firewall rule '$RuleName'."
+    }
+    Write-Host "Network configuration uninstalled."
+    exit 0
+}
+
+# Action -eq "Enable"
+Write-Host "Enabling portproxy: 0.0.0.0:$PublicPort -> ${InternalHost}:$InternalPort"
 netsh interface portproxy delete v4tov4 listenaddress=0.0.0.0 listenport=$PublicPort 2>$null | Out-Null
 netsh interface portproxy add v4tov4 listenaddress=0.0.0.0 listenport=$PublicPort connectaddress=$InternalHost connectport=$InternalPort
 
@@ -32,10 +61,9 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
-$RuleName = "FoundryLocalWinMLDaemon-TCP-$PublicPort"
 $ExistingRule = Get-NetFirewallRule -DisplayName $RuleName -ErrorAction SilentlyContinue
 if ($ExistingRule) {
-    Write-Host "Updating existing firewall rule '$RuleName'..."
+    Write-Host "Enabling and updating firewall rule '$RuleName'..."
     Set-NetFirewallRule -DisplayName $RuleName -Enabled True -Direction Inbound -Action Allow -RemoteAddress $RemoteAddress | Out-Null
 }
 else {
@@ -50,4 +78,4 @@ else {
         -Profile Private,Domain | Out-Null
 }
 
-Write-Host "Network setup completed successfully."
+Write-Host "External access enabled successfully."

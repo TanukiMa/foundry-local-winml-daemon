@@ -61,11 +61,17 @@ Copy-Item config\config.example.json config\config.json
 
 ### ネットワーク設定（管理者権限が必要）
 
-LAN 内の他ホストから `public_port` へアクセスできるよう、`portproxy` とファイアウォールルールを設定します。
+LAN 内の他ホストから `public_port` へアクセスできるよう、`portproxy` とファイアウォールルールを制御します。
 
 ```powershell
-# 管理者権限の PowerShell で実行
-.\scripts\setup_network.ps1
+# 外部公開を有効化（デフォルト）
+.\scripts\setup_network.ps1 -Action Enable
+
+# 外部公開を無効化（portproxy 削除 + ファイアウォールルール無効化）
+.\scripts\setup_network.ps1 -Action Disable
+
+# ネットワーク設定を削除（portproxy 削除 + ファイアウォールルール削除）
+.\scripts\setup_network.ps1 -Action Uninstall
 ```
 
 特定のサブネットのみ許可する場合は `-RemoteAddress` を指定します：

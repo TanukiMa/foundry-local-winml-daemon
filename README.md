@@ -64,7 +64,14 @@ Key configuration options (`config/config.json`):
 Configure `portproxy` and Windows Defender Firewall so LAN hosts can reach `public_port`:
 
 ```powershell
-.\scripts\setup_network.ps1
+# Enable external access (default)
+.\scripts\setup_network.ps1 -Action Enable
+
+# Disable external access (removes portproxy and disables the firewall rule)
+.\scripts\setup_network.ps1 -Action Disable
+
+# Uninstall network rules (removes portproxy and deletes the firewall rule)
+.\scripts\setup_network.ps1 -Action Uninstall
 ```
 
 To restrict access to a specific subnet:
