@@ -121,6 +121,8 @@ To run as a Windows Service under a dedicated least-privilege account (interacti
 .\scripts\register_service.ps1 -Unregister -RemoveUser
 ```
 
+> **Important (NPU not supported)**: The service registered by `register_service.ps1` does **not** support the NPU. The dedicated non-interactive account cannot initialize the Intel NPU (Intel AI Boost) driver, so `runtime.device` = `npu` (or `auto` resolving to NPU) will not work under this service. To use the NPU, register with `register_task.ps1` under a local user account instead.
+
 ## API Usage
 
 Once running, connect from any OpenAI-compatible client on your LAN:
