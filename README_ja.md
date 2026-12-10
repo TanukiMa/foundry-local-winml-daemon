@@ -110,6 +110,8 @@ LAN 内の他ホストから `public_port` へアクセスできるよう、`por
 .\scripts\register_service.ps1 -Unregister -RemoveUser
 ```
 
+> **重要（NPU 非対応）**: `register_service.ps1` で登録したサービスでは NPU は**動作しません**。専用の非対話ユーザーでは Intel NPU (Intel AI Boost) ドライバを初期化できないため、この方式では `runtime.device` が `npu`（または `auto` で NPU が選択される場合）であっても動作しません。NPU を使用する場合は、代わりにローカルユーザーアカウントで `register_task.ps1` を使用してください。
+
 ## API 利用例
 
 起動後、LAN 内の他ホスト（またはローカル）から OpenAI 互換クライアントで接続できます。
