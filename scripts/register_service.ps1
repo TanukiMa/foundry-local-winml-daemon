@@ -266,5 +266,19 @@ $AppArgs = "-m foundry_daemon.main --config `"$DeployConfigPath`""
 & $NssmExe set $ServiceName AppStdout (Join-Path $DeployDir "logs\service_stdout.log") | Out-Null
 & $NssmExe set $ServiceName AppStderr (Join-Path $DeployDir "logs\service_stderr.log") | Out-Null
 
+$Svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+$SvcStatus = if ($Svc) { $Svc.Status } else { "Unknown" }
+$CfgJson = Get-Content -Path $DeployConfigPath -Raw | ConvertFrom-Json
+$InternalHost = $CfgJson.server.internal_host
+$InternalPort = $CfgJson.server.internal_port
+$PublicPort = $CfgJson.server.public_port
+
+Write-Host ""
 Write-Host "Registered Windows service '$ServiceName' running as '.\$ServiceUser' from '$DeployDir'."
-Write-Host "Start the service with: Start-Service -Name $ServiceName"
+Write-Host "  Service Status : $SvcStatus (not started automatically upon registration)"
+Write-Host "  Listen Endpoint: http://${InternalHost}:${InternalPort} (public_port: $PublicPort)"
+Write-Host "  Logs           : $(Join-Path $DeployDir 'logs\service_stdout.log') / service_stderr.log"
+Write-Host ""
+Write-Host "Next steps:"
+Write-Host "  Start : Start-Service -Name $ServiceName"
+Write-Host "  Status: Get-Service -Name $ServiceName"
