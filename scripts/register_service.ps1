@@ -8,6 +8,9 @@ param(
     [string]$ServiceUser = "foundry-daemon",
 
     [Parameter(ParameterSetName = "Register")]
+    [string]$DeployDir = "$env:ProgramData\FoundryLocalWinMLDaemon",
+
+    [Parameter(ParameterSetName = "Register")]
     [string]$ConfigPath,
 
     [Parameter(ParameterSetName = "Register")]
@@ -45,8 +48,8 @@ function Set-UserLogonRights {
         $Lines = Get-Content -Path $TempInf -Encoding Unicode
 
         $RightsToAdd = @{
-            "SeServiceLogonRight"           = "*$Sid"
-            "SeDenyInteractiveLogonRight"   = "*$Sid"
+            "SeServiceLogonRight"               = "*$Sid"
+            "SeDenyInteractiveLogonRight"       = "*$Sid"
             "SeDenyRemoteInteractiveLogonRight" = "*$Sid"
         }
 
@@ -89,11 +92,35 @@ function Set-UserLogonRights {
     }
 }
 
+function Find-NssmExecutable {
+    param([string]$RequestedPath)
+    $Cmd = Get-Command $RequestedPath -ErrorAction SilentlyContinue
+    if ($Cmd) { return $Cmd.Source }
+
+    if ($RequestedPath -eq "nssm.exe") {
+        $Candidates = @(
+            "$env:ProgramFiles\WinGet\Links\nssm.exe",
+            "$env:LOCALAPPDATA\Microsoft\WinGet\Links\nssm.exe"
+        )
+        foreach ($Candidate in $Candidates) {
+            if (Test-Path -Path $Candidate -PathType Leaf) { return $Candidate }
+        }
+        $PkgRoots = @("$env:ProgramFiles\WinGet\Packages", "$env:LOCALAPPDATA\Microsoft\WinGet\Packages")
+        foreach ($Root in $PkgRoots) {
+            if (Test-Path $Root) {
+                $Found = Get-ChildItem -Path $Root -Filter "nssm.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($Found) { return $Found.FullName }
+            }
+        }
+    }
+    return $null
+}
+
 if ($Unregister) {
-    $NssmCmd = Get-Command $UnregisterNssmPath -ErrorAction SilentlyContinue
-    if ($NssmCmd) {
-        & $NssmCmd.Source stop $UnregisterServiceName 2>$null | Out-Null
-        & $NssmCmd.Source remove $UnregisterServiceName confirm | Out-Null
+    $NssmExe = Find-NssmExecutable -RequestedPath $UnregisterNssmPath
+    if ($NssmExe) {
+        & $NssmExe stop $UnregisterServiceName 2>$null | Out-Null
+        & $NssmExe remove $UnregisterServiceName confirm | Out-Null
         Write-Host "Removed Windows service '$UnregisterServiceName'."
     }
     else {
@@ -122,34 +149,10 @@ if (-not (Test-Path -Path $ConfigPath -PathType Leaf)) {
     exit 1
 }
 
-$VenvPython = Join-Path $RepoRoot ".venv\Scripts\python.exe"
-if (-not (Test-Path -Path $VenvPython -PathType Leaf)) {
-    Write-Error "Virtual environment Python not found at $VenvPython. Run 'uv sync --frozen' first."
+$UvCmd = Get-Command uv -ErrorAction SilentlyContinue
+if (-not $UvCmd) {
+    Write-Error "'uv' command not found. Install uv before running register_service.ps1."
     exit 1
-}
-
-function Find-NssmExecutable {
-    param([string]$RequestedPath)
-    $Cmd = Get-Command $RequestedPath -ErrorAction SilentlyContinue
-    if ($Cmd) { return $Cmd.Source }
-
-    if ($RequestedPath -eq "nssm.exe") {
-        $Candidates = @(
-            "$env:ProgramFiles\WinGet\Links\nssm.exe",
-            "$env:LOCALAPPDATA\Microsoft\WinGet\Links\nssm.exe"
-        )
-        foreach ($Candidate in $Candidates) {
-            if (Test-Path -Path $Candidate -PathType Leaf) { return $Candidate }
-        }
-        $PkgRoots = @("$env:ProgramFiles\WinGet\Packages", "$env:LOCALAPPDATA\Microsoft\WinGet\Packages")
-        foreach ($Root in $PkgRoots) {
-            if (Test-Path $Root) {
-                $Found = Get-ChildItem -Path $Root -Filter "nssm.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-                if ($Found) { return $Found.FullName }
-            }
-        }
-    }
-    return $null
 }
 
 $NssmExe = Find-NssmExecutable -RequestedPath $NssmPath
@@ -168,7 +171,56 @@ if (-not $NssmExe) {
     exit 1
 }
 
-# 1. Create dedicated non-interactive local user with a strong random password
+# 1. Deploy application files to dedicated production directory
+Write-Host "Deploying application files to '$DeployDir'..."
+New-Item -ItemType Directory -Path $DeployDir -Force | Out-Null
+
+foreach ($FileName in @("pyproject.toml", "uv.lock", ".python-version")) {
+    $SrcFile = Join-Path $RepoRoot $FileName
+    if (Test-Path -Path $SrcFile -PathType Leaf) {
+        Copy-Item -Path $SrcFile -Destination (Join-Path $DeployDir $FileName) -Force
+    }
+}
+
+foreach ($DirName in @("src", "scripts")) {
+    $SrcDir = Join-Path $RepoRoot $DirName
+    $DstDir = Join-Path $DeployDir $DirName
+    if (Test-Path -Path $SrcDir -PathType Container) {
+        Copy-Item -Path $SrcDir -Destination $DeployDir -Recurse -Force
+    }
+}
+
+$DeployConfigDir = Join-Path $DeployDir "config"
+New-Item -ItemType Directory -Path $DeployConfigDir -Force | Out-Null
+$DeployConfigPath = Join-Path $DeployConfigDir "config.json"
+Copy-Item -Path $ConfigPath -Destination $DeployConfigPath -Force
+
+# 2. Build self-contained uv Python + venv inside DeployDir (no dependency on user profile)
+Write-Host "Provisioning self-contained Python & venv in '$DeployDir'..."
+$PrevPythonDir = $env:UV_PYTHON_INSTALL_DIR
+$PrevCacheDir = $env:UV_CACHE_DIR
+try {
+    $env:UV_PYTHON_INSTALL_DIR = Join-Path $DeployDir "python"
+    $env:UV_CACHE_DIR = Join-Path $DeployDir ".uv-cache"
+    Push-Location $DeployDir
+    & $UvCmd.Source sync --frozen --no-dev
+    if ($LASTEXITCODE -ne 0) {
+        throw "uv sync failed with exit code $LASTEXITCODE"
+    }
+}
+finally {
+    Pop-Location
+    $env:UV_PYTHON_INSTALL_DIR = $PrevPythonDir
+    $env:UV_CACHE_DIR = $PrevCacheDir
+}
+
+$DeployPython = Join-Path $DeployDir ".venv\Scripts\python.exe"
+if (-not (Test-Path -Path $DeployPython -PathType Leaf)) {
+    Write-Error "Deployed virtual environment Python not found at $DeployPython."
+    exit 1
+}
+
+# 3. Create dedicated non-interactive local user with a strong random password
 $RngBytes = New-Object byte[] 24
 [System.Security.Cryptography.RandomNumberGenerator]::Fill($RngBytes)
 $PlainPassword = [Convert]::ToBase64String($RngBytes) + "!a1A"
@@ -190,40 +242,29 @@ else {
     Write-Host "Updated password for existing local user '$ServiceUser'."
 }
 
-# 2. Grant SeServiceLogonRight and deny interactive / RDP logon
+# 4. Grant SeServiceLogonRight and deny interactive / RDP logon
 Write-Host "Configuring logon rights for '$ServiceUser' (service logon only, interactive/RDP denied)..."
 Set-UserLogonRights -AccountName $ServiceUser
 
-# 3. Grant NTFS permissions on repository directories and base Python (uv trampoline target)
-Write-Host "Granting NTFS permissions on '$RepoRoot'..."
-icacls $RepoRoot /grant "${ServiceUser}:(OI)(CI)RX" /T /Q | Out-Null
-$PyVenvCfg = Join-Path $RepoRoot ".venv\pyvenv.cfg"
-if (Test-Path -Path $PyVenvCfg -PathType Leaf) {
-    $HomeLine = Get-Content -Path $PyVenvCfg | Where-Object { $_ -match '^\s*home\s*=\s*(.+)$' } | Select-Object -First 1
-    if ($HomeLine -match '^\s*home\s*=\s*(.+)$') {
-        $BasePythonDir = $Matches[1].Trim()
-        if (Test-Path -Path $BasePythonDir -PathType Container) {
-            Write-Host "Granting NTFS RX permissions on base Python '$BasePythonDir'..."
-            icacls $BasePythonDir /grant "${ServiceUser}:(OI)(CI)RX" /T /Q | Out-Null
-        }
-    }
-}
+# 5. Grant NTFS permissions on DeployDir
+Write-Host "Granting NTFS permissions on '$DeployDir'..."
+icacls $DeployDir /grant "${ServiceUser}:(OI)(CI)RX" /T /Q | Out-Null
 foreach ($WritableDir in @("logs", "data")) {
-    $DirPath = Join-Path $RepoRoot $WritableDir
+    $DirPath = Join-Path $DeployDir $WritableDir
     if (-not (Test-Path $DirPath)) {
         New-Item -ItemType Directory -Path $DirPath -Force | Out-Null
     }
     icacls $DirPath /grant "${ServiceUser}:(OI)(CI)M" /T /Q | Out-Null
 }
 
-# 4. Register Windows Service via NSSM
-$AppArgs = "-m foundry_daemon.main --config `"$ConfigPath`""
-& $NssmExe install $ServiceName $VenvPython $AppArgs | Out-Null
-& $NssmExe set $ServiceName AppDirectory $RepoRoot | Out-Null
+# 6. Register Windows Service via NSSM
+$AppArgs = "-m foundry_daemon.main --config `"$DeployConfigPath`""
+& $NssmExe install $ServiceName $DeployPython $AppArgs | Out-Null
+& $NssmExe set $ServiceName AppDirectory $DeployDir | Out-Null
 & $NssmExe set $ServiceName ObjectName ".\$ServiceUser" $PlainPassword | Out-Null
 & $NssmExe set $ServiceName Start SERVICE_AUTO_START | Out-Null
-& $NssmExe set $ServiceName AppStdout (Join-Path $RepoRoot "logs\service_stdout.log") | Out-Null
-& $NssmExe set $ServiceName AppStderr (Join-Path $RepoRoot "logs\service_stderr.log") | Out-Null
+& $NssmExe set $ServiceName AppStdout (Join-Path $DeployDir "logs\service_stdout.log") | Out-Null
+& $NssmExe set $ServiceName AppStderr (Join-Path $DeployDir "logs\service_stderr.log") | Out-Null
 
-Write-Host "Registered Windows service '$ServiceName' running as '.\$ServiceUser'."
+Write-Host "Registered Windows service '$ServiceName' running as '.\$ServiceUser' from '$DeployDir'."
 Write-Host "Start the service with: Start-Service -Name $ServiceName"
