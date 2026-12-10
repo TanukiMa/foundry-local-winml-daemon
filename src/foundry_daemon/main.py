@@ -64,12 +64,44 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def _prompt_model_for_device(device: str, aliases: list[str], current: str | None) -> str | None:
+def _detect_model_devices(model: Any) -> set[str]:
+    """Return supported device types ('npu', 'gpu', 'cpu') for a catalog model."""
+    devices: set[str] = set()
+    variants = getattr(model, "variants", None) or [model]
+    for v in variants:
+        info = getattr(v, "info", None)
+        runtime = getattr(info, "runtime", None) if info is not None else None
+        dt = getattr(runtime, "device_type", None) if runtime is not None else None
+        if dt is not None:
+            dt_str = str(dt).lower()
+            for dev in ("npu", "gpu", "cpu"):
+                if dev in dt_str:
+                    devices.add(dev)
+                    continue
+        vid = str(getattr(v, "id", "")).lower()
+        if any(k in vid for k in ("npu", "qnn")):
+            devices.add("npu")
+        if any(k in vid for k in ("gpu", "cuda", "dml")):
+            devices.add("gpu")
+        if "cpu" in vid:
+            devices.add("cpu")
+    return devices
+
+
+def _prompt_model_for_device(
+    device: str,
+    aliases: list[str],
+    device_map: dict[str, set[str]],
+    current: str | None,
+) -> str | None:
     """Prompt the user on TTY to pick a model alias for the given device."""
     print(f"\nSelect model for [{device.upper()}] (current: {current or 'none'}, Enter to keep):")
     for idx, alias in enumerate(aliases, start=1):
         marker = " *" if alias == current else ""
-        print(f"  {idx}) {alias}{marker}")
+        devs = [d.upper() for d in ("npu", "gpu", "cpu") if d in device_map.get(alias, set())]
+        dev_tag = f"  [{', '.join(devs)}]" if devs else ""
+        warn = "" if device in device_map.get(alias, set()) else f" (no {device.upper()})"
+        print(f"  {idx}) {alias}{dev_tag}{warn}{marker}")
     while True:
         raw = input(f"Choice [1-{len(aliases)}] or Enter: ").strip()
         if raw == "":
@@ -107,14 +139,19 @@ def select_models_interactive(config_path: Path) -> int:
 
         catalog = _get_catalog(manager)
         models = list(catalog.list_models())
-        aliases = sorted({str(getattr(m, "alias", "")) for m in models if getattr(m, "alias", None)})
+        device_map: dict[str, set[str]] = {}
+        for m in models:
+            alias = getattr(m, "alias", None)
+            if alias:
+                device_map.setdefault(str(alias), set()).update(_detect_model_devices(m))
+        aliases = sorted(device_map.keys())
         if not aliases:
             print("No models found in catalog.", file=sys.stderr)
             return 1
 
         for device in ("npu", "gpu", "cpu"):
             current = config.model.device_aliases.get(device)  # type: ignore[arg-type]
-            selected = _prompt_model_for_device(device, aliases, current)
+            selected = _prompt_model_for_device(device, aliases, device_map, current)
             if selected is not None:
                 config.model.device_aliases[device] = selected  # type: ignore[index]
 

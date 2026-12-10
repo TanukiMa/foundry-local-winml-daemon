@@ -147,7 +147,7 @@ class FoundryDaemonEngine:
             app_name=self.config.runtime.app_name,
             model_cache_dir=str(Path(self.config.runtime.model_cache_dir).resolve()),
             log_level=self.config.runtime.log_level,
-            web={"urls": web_url},
+            web=Configuration.WebService(urls=web_url),
         )
         logger.info("Initializing FoundryLocalManager (web=%s)...", web_url)
         FoundryLocalManager.initialize(sdk_config)

@@ -129,6 +129,16 @@ if (-not (Test-Path -Path $VenvPython -PathType Leaf)) {
 }
 
 $NssmCmd = Get-Command $NssmPath -ErrorAction SilentlyContinue
+if (-not $NssmCmd -and (Get-Command winget -ErrorAction SilentlyContinue) -and [Environment]::UserInteractive) {
+    $Answer = Read-Host "NSSM ('$NssmPath') was not found. Install it via 'winget install NSSM.NSSM'? [Y/n]"
+    if ([string]::IsNullOrWhiteSpace($Answer) -or $Answer -match "^[Yy]") {
+        winget install --id NSSM.NSSM -e --accept-source-agreements --accept-package-agreements
+        $MachinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
+        $UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
+        $env:PATH = "$MachinePath;$UserPath"
+        $NssmCmd = Get-Command $NssmPath -ErrorAction SilentlyContinue
+    }
+}
 if (-not $NssmCmd) {
     Write-Error "NSSM ('$NssmPath') not found. Install it (e.g., 'winget install NSSM.NSSM') or pass -NssmPath."
     exit 1
