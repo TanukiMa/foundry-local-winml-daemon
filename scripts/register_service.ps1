@@ -265,6 +265,7 @@ $AppArgs = "-m foundry_daemon.main --config `"$DeployConfigPath`""
 & $NssmExe set $ServiceName Start SERVICE_AUTO_START | Out-Null
 & $NssmExe set $ServiceName AppStdout (Join-Path $DeployDir "logs\service_stdout.log") | Out-Null
 & $NssmExe set $ServiceName AppStderr (Join-Path $DeployDir "logs\service_stderr.log") | Out-Null
+& $NssmExe set $ServiceName AppEnvironmentExtra "PYTHONUTF8=1" "PYTHONIOENCODING=utf-8" | Out-Null
 
 $Svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 $SvcStatus = if ($Svc) { $Svc.Status } else { "Unknown" }
