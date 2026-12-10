@@ -128,22 +128,45 @@ if (-not (Test-Path -Path $VenvPython -PathType Leaf)) {
     exit 1
 }
 
-$NssmCmd = Get-Command $NssmPath -ErrorAction SilentlyContinue
-if (-not $NssmCmd -and (Get-Command winget -ErrorAction SilentlyContinue) -and [Environment]::UserInteractive) {
+function Find-NssmExecutable {
+    param([string]$RequestedPath)
+    $Cmd = Get-Command $RequestedPath -ErrorAction SilentlyContinue
+    if ($Cmd) { return $Cmd.Source }
+
+    if ($RequestedPath -eq "nssm.exe") {
+        $Candidates = @(
+            "$env:ProgramFiles\WinGet\Links\nssm.exe",
+            "$env:LOCALAPPDATA\Microsoft\WinGet\Links\nssm.exe"
+        )
+        foreach ($Candidate in $Candidates) {
+            if (Test-Path -Path $Candidate -PathType Leaf) { return $Candidate }
+        }
+        $PkgRoots = @("$env:ProgramFiles\WinGet\Packages", "$env:LOCALAPPDATA\Microsoft\WinGet\Packages")
+        foreach ($Root in $PkgRoots) {
+            if (Test-Path $Root) {
+                $Found = Get-ChildItem -Path $Root -Filter "nssm.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($Found) { return $Found.FullName }
+            }
+        }
+    }
+    return $null
+}
+
+$NssmExe = Find-NssmExecutable -RequestedPath $NssmPath
+if (-not $NssmExe -and (Get-Command winget -ErrorAction SilentlyContinue) -and [Environment]::UserInteractive) {
     $Answer = Read-Host "NSSM ('$NssmPath') was not found. Install it via 'winget install --scope machine NSSM.NSSM'? [Y/n]"
     if ([string]::IsNullOrWhiteSpace($Answer) -or $Answer -match "^[Yy]") {
         winget install --id NSSM.NSSM --scope machine -e --accept-source-agreements --accept-package-agreements
         $MachinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
         $UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
         $env:PATH = "$MachinePath;$UserPath"
-        $NssmCmd = Get-Command $NssmPath -ErrorAction SilentlyContinue
+        $NssmExe = Find-NssmExecutable -RequestedPath $NssmPath
     }
 }
-if (-not $NssmCmd) {
+if (-not $NssmExe) {
     Write-Error "NSSM ('$NssmPath') not found. Install it (e.g., 'winget install --scope machine NSSM.NSSM') or pass -NssmPath."
     exit 1
 }
-$NssmExe = $NssmCmd.Source
 
 # 1. Create dedicated non-interactive local user with a strong random password
 $RngBytes = New-Object byte[] 24
@@ -171,9 +194,20 @@ else {
 Write-Host "Configuring logon rights for '$ServiceUser' (service logon only, interactive/RDP denied)..."
 Set-UserLogonRights -AccountName $ServiceUser
 
-# 3. Grant NTFS permissions on repository directories
+# 3. Grant NTFS permissions on repository directories and base Python (uv trampoline target)
 Write-Host "Granting NTFS permissions on '$RepoRoot'..."
 icacls $RepoRoot /grant "${ServiceUser}:(OI)(CI)RX" /T /Q | Out-Null
+$PyVenvCfg = Join-Path $RepoRoot ".venv\pyvenv.cfg"
+if (Test-Path -Path $PyVenvCfg -PathType Leaf) {
+    $HomeLine = Get-Content -Path $PyVenvCfg | Where-Object { $_ -match '^\s*home\s*=\s*(.+)$' } | Select-Object -First 1
+    if ($HomeLine -match '^\s*home\s*=\s*(.+)$') {
+        $BasePythonDir = $Matches[1].Trim()
+        if (Test-Path -Path $BasePythonDir -PathType Container) {
+            Write-Host "Granting NTFS RX permissions on base Python '$BasePythonDir'..."
+            icacls $BasePythonDir /grant "${ServiceUser}:(OI)(CI)RX" /T /Q | Out-Null
+        }
+    }
+}
 foreach ($WritableDir in @("logs", "data")) {
     $DirPath = Join-Path $RepoRoot $WritableDir
     if (-not (Test-Path $DirPath)) {
