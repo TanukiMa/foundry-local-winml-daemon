@@ -130,8 +130,27 @@ def select_models_interactive(config_path: Path) -> int:
     manager = FoundryLocalManager.instance
 
     try:
-        print("Registering Execution Providers...")
-        manager.download_and_register_eps()
+        import threading
+        import time
+
+        stop_event = threading.Event()
+        start_time = time.monotonic()
+
+        def _show_progress() -> None:
+            while not stop_event.wait(0.5):
+                elapsed = time.monotonic() - start_time
+                print(f"\rRegistering Execution Providers... {elapsed:.1f}s", end="", flush=True)
+
+        print("Registering Execution Providers...", end="", flush=True)
+        progress_thread = threading.Thread(target=_show_progress, daemon=True)
+        progress_thread.start()
+        try:
+            manager.download_and_register_eps()
+        finally:
+            stop_event.set()
+            progress_thread.join(timeout=1.0)
+        elapsed = time.monotonic() - start_time
+        print(f"\rRegistering Execution Providers... done ({elapsed:.1f}s)")
 
         print("\n=== Available Execution Providers ===")
         for ep in manager.discover_eps():

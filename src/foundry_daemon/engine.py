@@ -44,8 +44,13 @@ def _detect_best_device(manager: FoundryLocalManager) -> str:
         if is_reg:
             registered_names.append(name.lower())
 
+    ep_device_keywords: dict[str, tuple[str, ...]] = {
+        "npu": ("openvino", "qnn", "npu"),
+        "gpu": ("cuda", "dml", "webgpu", "tensorrt", "gpu"),
+        "cpu": ("cpu",),
+    }
     for device in ("npu", "gpu", "cpu"):
-        keywords = DEVICE_EP_PRIORITY[device]
+        keywords = ep_device_keywords[device]
         if any(kw in ep_name for ep_name in registered_names for kw in keywords):
             logger.info("Auto-detected target device from registered EPs: %s", device)
             return device
@@ -203,6 +208,11 @@ class FoundryDaemonEngine:
         self.manager.start_web_service()
         self._web_started = True
         logger.info("Foundry Local WinML daemon is ready.")
+        logger.info(
+            "Verify endpoint: curl.exe http://%s:%d/v1/models",
+            self.config.server.internal_host,
+            self.config.server.internal_port,
+        )
 
     def stop(self) -> None:
         """Gracefully stop web service, unload model, and close manager in strict order."""
