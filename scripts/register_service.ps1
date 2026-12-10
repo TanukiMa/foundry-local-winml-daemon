@@ -157,7 +157,7 @@ if (-not $ExistingUser) {
         -Name $ServiceUser `
         -Password $SecurePassword `
         -FullName "Foundry Local WinML Daemon Service Account" `
-        -Description "Dedicated non-interactive account for FoundryLocalWinMLDaemon" `
+        -Description "Foundry Local WinML Daemon service account" `
         -PasswordNeverExpires `
         -UserMayNotChangePassword | Out-Null
     Write-Host "Created dedicated local user '$ServiceUser'."
