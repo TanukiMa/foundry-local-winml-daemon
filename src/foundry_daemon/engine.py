@@ -173,10 +173,18 @@ class FoundryDaemonEngine:
         if self.config.model.variant_id:
             logger.info("Selecting explicit model variant: %s", self.config.model.variant_id)
             self.model = catalog.get_model_variant(self.config.model.variant_id)
+            if self.model is None:
+                raise RuntimeError(
+                    f"Model variant '{self.config.model.variant_id}' was not found in the catalog."
+                )
         else:
             selected_alias = self.config.model.device_aliases.get(target_device, self.config.model.alias)  # type: ignore[arg-type]
             logger.info("Selected model alias '%s' for device '%s'.", selected_alias, target_device)
             self.model = catalog.get_model(selected_alias)
+            if self.model is None:
+                raise RuntimeError(
+                    f"Model alias '{selected_alias}' (for device '{target_device}') was not found in the catalog."
+                )
 
             variant = _match_variant_for_device(self.model, target_device)
             if variant is not None:

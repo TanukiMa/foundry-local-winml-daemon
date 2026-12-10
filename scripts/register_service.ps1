@@ -144,15 +144,45 @@ if ([string]::IsNullOrWhiteSpace($ConfigPath)) {
     $ConfigPath = Join-Path $RepoRoot "config\config.json"
 }
 
-if (-not (Test-Path -Path $ConfigPath -PathType Leaf)) {
-    Write-Error "Configuration file not found: $ConfigPath"
-    exit 1
-}
-
 $UvCmd = Get-Command uv -ErrorAction SilentlyContinue
 if (-not $UvCmd) {
     Write-Error "'uv' command not found. Install uv before running register_service.ps1."
     exit 1
+}
+
+if (-not (Test-Path -Path $ConfigPath -PathType Leaf)) {
+    if ([Environment]::UserInteractive) {
+        $SelectAnswer = Read-Host "Configuration file '$ConfigPath' not found. Run interactive model selection ('--select-models') to generate it? [Y/n]"
+        if ([string]::IsNullOrWhiteSpace($SelectAnswer) -or $SelectAnswer -match "^[Yy]") {
+            Push-Location $RepoRoot
+            try {
+                & $UvCmd.Source run -m foundry_daemon.main --select-models --config $ConfigPath
+            }
+            finally {
+                Pop-Location
+            }
+        }
+
+        if (-not (Test-Path -Path $ConfigPath -PathType Leaf)) {
+            $ExampleConfig = Join-Path $RepoRoot "config\config.example.json"
+            if (Test-Path -Path $ExampleConfig -PathType Leaf) {
+                $CopyAnswer = Read-Host "Copy '$ExampleConfig' to '$ConfigPath' as a baseline? [y/N]"
+                if ($CopyAnswer -match "^[Yy]") {
+                    $ConfigParent = Split-Path -Path $ConfigPath -Parent
+                    if (-not [string]::IsNullOrWhiteSpace($ConfigParent)) {
+                        New-Item -ItemType Directory -Path $ConfigParent -Force | Out-Null
+                    }
+                    Copy-Item -Path $ExampleConfig -Destination $ConfigPath -Force
+                    Write-Host "Copied '$ExampleConfig' to '$ConfigPath'."
+                }
+            }
+        }
+    }
+
+    if (-not (Test-Path -Path $ConfigPath -PathType Leaf)) {
+        Write-Error "Configuration file not found: $ConfigPath"
+        exit 1
+    }
 }
 
 $NssmExe = Find-NssmExecutable -RequestedPath $NssmPath
