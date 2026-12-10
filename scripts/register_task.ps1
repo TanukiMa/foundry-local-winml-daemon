@@ -56,7 +56,7 @@ $Settings = New-ScheduledTaskSettingsSet `
     -StartWhenAvailable
 
 # Run under the current user's interactive session so standard users can register without admin rights and NPU drivers remain accessible.
-$Principal = New-ScheduledTaskPrincipal -UserId $User -LogonType InteractiveToken -RunLevel Limited
+$Principal = New-ScheduledTaskPrincipal -UserId $User -LogonType Interactive -RunLevel Limited
 
 Register-ScheduledTask `
     -TaskName $TaskName `
@@ -66,4 +66,4 @@ Register-ScheduledTask `
     -Principal $Principal `
     -Force | Out-Null
 
-Write-Host "Registered scheduled task '$TaskName' for user '$User' (AtLogOn, InteractiveToken, Limited) using '$ShellExe'."
+Write-Host "Registered scheduled task '$TaskName' for user '$User' (AtLogOn, Interactive, Limited) using '$ShellExe'."
