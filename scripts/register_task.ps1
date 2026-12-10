@@ -46,7 +46,7 @@ if (-not [string]::IsNullOrWhiteSpace($ConfigPath)) {
 }
 
 $Action = New-ScheduledTaskAction -Execute $ShellExe -Argument $Arguments -WorkingDirectory $RepoRoot
-$Trigger = New-ScheduledTaskTrigger -AtStartup
+$Trigger = New-ScheduledTaskTrigger -AtLogOn -User $User
 $Settings = New-ScheduledTaskSettingsSet `
     -AllowStartIfOnBatteries `
     -DontStopIfGoingOnBatteries `
@@ -55,8 +55,8 @@ $Settings = New-ScheduledTaskSettingsSet `
     -RestartInterval (New-TimeSpan -Minutes 1) `
     -StartWhenAvailable
 
-# Run whether user is logged on or not under a local user account (required for Intel NPU driver access; avoid SYSTEM Session 0).
-$Principal = New-ScheduledTaskPrincipal -UserId $User -LogonType Password -RunLevel Highest
+# Run under the current user's interactive session so standard users can register without admin rights and NPU drivers remain accessible.
+$Principal = New-ScheduledTaskPrincipal -UserId $User -LogonType InteractiveToken -RunLevel Limited
 
 Register-ScheduledTask `
     -TaskName $TaskName `
@@ -66,5 +66,4 @@ Register-ScheduledTask `
     -Principal $Principal `
     -Force | Out-Null
 
-Write-Host "Registered scheduled task '$TaskName' for user '$User' using '$ShellExe'."
-Write-Host "Note: If prompted or if LogonType Password requires credentials, run Register-ScheduledTask with -User / -Password or configure in Task Scheduler."
+Write-Host "Registered scheduled task '$TaskName' for user '$User' (AtLogOn, InteractiveToken, Limited) using '$ShellExe'."

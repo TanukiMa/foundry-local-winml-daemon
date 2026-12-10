@@ -94,12 +94,12 @@ A thin wrapper invoked by Windows Task Scheduler that prepares the working envir
 - Allowed values: `"auto" | "npu" | "gpu" | "cpu"`
 - **Implementation Rules:**
   1. Call `manager.download_and_register_eps()` at startup to provision and register Execution Providers (Windows ML / OpenVINO / DirectML / QNN), then inspect `manager.discover_eps()`.
-  2. If `"auto"`: Inspect registered EPs from `manager.discover_eps()` and automatically select the best available target device in priority order (`npu` -> `gpu` -> `cpu`).
+  2. If `"auto"`: Inspect registered EPs from `manager.discover_eps()` and automatically select the best available target device in priority order (`npu` -> `gpu` -> `cpu`), treating `OpenVINOExecutionProvider` / `QNN` as NPU-capable first, followed by `CUDA` / `DML` / `WebGpu` / `TensorRT` as GPU, and `cpu` as fallback.
   3. Select the hardware-matching model variant (`NPU`: `openvino-npu` / `qnn-npu`; `GPU`: `cuda` / `dml` / `openvino-gpu`; `CPU`: `cpu`) via `model.select_variant(...)`. When `strict_device` is `true`, raise an exception and exit with a non-zero status code if no matching variant exists rather than silently falling back.
 
 ### 5.2 Model Selection (`model`)
 - `alias`: Default catalog model alias (e.g., `"qwen2.5-7b-instruct"`, `"phi-4-mini"`).
-- `device_aliases`: Optional per-device model alias mapping (e.g., `{"npu": "phi-4-mini", "gpu": "qwen2.5-7b-instruct", "cpu": "phi-4-mini"}`) resolved after target device detection. Falls back to `alias` if the target device is not mapped.
+- `device_aliases`: Optional per-device model alias mapping (e.g., `{"npu": "phi-4-mini", "gpu": "qwen2.5-7b-instruct", "cpu": "phi-4-mini"}`) resolved after target device detection. Falls back to `alias` if the target device is not mapped. Can be configured interactively via `uv run -m foundry_daemon.main --select-models`, which displays `[NPU, GPU, CPU]` support per model.
 - `variant_id`: Optional explicit variant ID override (if non-null, takes precedence over `alias` / `device_aliases` + `device` resolution using `catalog.get_model_variant(variant_id)`).
 - `auto_download`: When `true`, automatically download the model via `model.download()` if `not model.is_cached`.
 
@@ -110,7 +110,8 @@ A thin wrapper invoked by Windows Task Scheduler that prepares the working envir
    - Apply configured defaults into the `search` section of `genai_config.json` so they take effect whenever incoming REST API requests omit those parameters.
 
 ### 5.4 Lifecycle & Graceful Shutdown
-- Initialize the SDK via `Configuration(app_name=..., model_cache_dir=..., log_level=..., web={"urls": f"http://{internal_host}:{internal_port}"})` and start the server with `manager.start_web_service()`.
+- Initialize the SDK via `Configuration(app_name=..., model_cache_dir=..., log_level=..., web=Configuration.WebService(urls=f"http://{internal_host}:{internal_port}"))` and start the server with `manager.start_web_service()`.
+- Multiple instances (e.g., NPU, GPU, and CPU daemons running concurrently) are supported by launching each with its own `--config` file (`runtime.device` and distinct `server.internal_port` / `server.public_port`).
 - Upon receiving `SIGINT`, `SIGTERM`, or `SIGBREAK`, execute cleanup strictly in the order: `manager.stop_web_service()` -> `model.unload()` -> `manager.close()` to prevent NPU/GPU memory leaks, then exit with code `0`.
 
 ## 6. Verification Checklist (Definition of Done)

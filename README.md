@@ -49,7 +49,7 @@ Key configuration options (`config/config.json`):
 | :--- | :--- | :--- | :--- |
 | `server` | `internal_host` / `internal_port` | Bind address for the SDK web service | `127.0.0.1` / `8001` |
 | `server` | `public_port` | Public LAN port forwarded via `portproxy` | `8000` |
-| `runtime` | `device` | Target hardware (`auto` / `npu` / `gpu` / `cpu`). `auto` detects registered EPs via `discover_eps()` (`npu` -> `gpu` -> `cpu`). | `auto` |
+| `runtime` | `device` | Target hardware (`auto` / `npu` / `gpu` / `cpu`). `auto` detects registered EPs via `discover_eps()` and prioritizes `npu` (OpenVINO/QNN) -> `gpu` (CUDA/DML/WebGPU/TensorRT) -> `cpu`. | `auto` |
 | `runtime` | `strict_device` | Fail with non-zero exit if no matching variant exists | `false` |
 | `model` | `alias` | Default catalog model alias | `phi-4-mini` |
 | `model` | `device_aliases` | Per-device model alias map (e.g. `npu`, `gpu`, `cpu`) | `{"npu": "phi-4-mini", "gpu": "qwen2.5-7b-instruct"}` |
@@ -85,6 +85,17 @@ To restrict access to a specific subnet:
 ```powershell
 .\scripts\run_daemon.ps1
 ```
+
+### Parallel Multi-Device Operation (NPU / GPU / CPU)
+
+You can run separate daemon instances concurrently for NPU, GPU, and CPU by creating dedicated config files (e.g. `config/config.npu.json`, `config/config.gpu.json`, `config/config.cpu.json`) with distinct `runtime.device` and `server.internal_port` / `server.public_port` values:
+
+```powershell
+.\scripts\run_daemon.ps1 -ConfigPath .\config\config.npu.json
+.\scripts\run_daemon.ps1 -ConfigPath .\config\config.gpu.json
+```
+
+Use `uv run -m foundry_daemon.main --select-models` to interactively configure `model.device_aliases` with per-model `[NPU, GPU, CPU]` support indicators.
 
 ### Task Scheduler Registration (Auto-Start at Boot)
 
