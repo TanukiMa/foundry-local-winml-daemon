@@ -175,7 +175,7 @@ if (-not $NssmExe) {
 Write-Host "Deploying application files to '$DeployDir'..."
 New-Item -ItemType Directory -Path $DeployDir -Force | Out-Null
 
-foreach ($FileName in @("pyproject.toml", "uv.lock", ".python-version")) {
+foreach ($FileName in @("pyproject.toml", "uv.lock", ".python-version", "README.md")) {
     $SrcFile = Join-Path $RepoRoot $FileName
     if (Test-Path -Path $SrcFile -PathType Leaf) {
         Copy-Item -Path $SrcFile -Destination (Join-Path $DeployDir $FileName) -Force
