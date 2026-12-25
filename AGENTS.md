@@ -105,12 +105,15 @@ A thin wrapper invoked by Windows Task Scheduler that prepares the working envir
 
 ### 5.3 Context Length & Inference Parameters (`parameters`)
 1. **Context Length Control (`context_length`):**
-   - If `parameters.context_length` is specified, back up `genai_config.json` (`.bak`) inside the cached model directory prior to loading, update `search.max_length` to the configured value (clamped to the model's supported maximum), and then invoke `model.load()`.
-2. **Default Inference Parameters (`max_tokens`, `temperature`, `top_p`, `top_k`, `repetition_penalty`, `seed`):**
-   - Apply configured defaults into the `search` section of `genai_config.json` so they take effect whenever incoming REST API requests omit those parameters.
+   - If `parameters.context_length` is specified, back up `genai_config.json` (`.bak`) inside the cached model directory prior to loading, update `search.max_length` to the configured value (clamped to the model's supported maximum), and then invoke `model.load()`. Always compute values from the `.bak` file so that raising or removing an override takes effect on the next start.
+2. **Default Inference Parameters (`temperature`, `top_p`, `top_k`, `repetition_penalty`, `seed`):**
+   - Apply configured defaults into the `search` section of `genai_config.json` so they take effect whenever incoming REST API requests omit those parameters. Write `seed` as `random_seed`.
+   - **CRITICAL:** Only write `search` keys that ONNX Runtime GenAI recognizes. Unknown keys such as `max_new_tokens` or `seed` make model loading fail.
+   - Models whose `genai_config.json` sets `do_sample: false` always decode greedily, so `temperature`, `top_p`, and `top_k` have no effect on them.
+3. **`max_tokens`:** Not applied, because `genai_config.json` has no equivalent setting. Log a warning when it is set; clients must send `max_tokens` in each request.
 
 ### 5.4 Lifecycle & Graceful Shutdown
-- Initialize the SDK via `Configuration(app_name=..., model_cache_dir=..., log_level=..., web=Configuration.WebService(urls=f"http://{internal_host}:{internal_port}"))` and start the server with `manager.start_web_service()`.
+- Initialize the SDK via `Configuration(app_name=..., model_cache_dir=..., logs_dir=..., log_level=..., web=Configuration.WebService(urls=f"http://{internal_host}:{internal_port}"))` and start the server with `manager.start_web_service()`. Convert `runtime.log_level` to the SDK's `LogLevel` names (e.g., `INFO` -> `Information`) via `SDK_LOG_LEVELS`.
 - Multiple instances (e.g., NPU, GPU, and CPU daemons running concurrently) are supported by launching each with its own `--config` file (`runtime.device` and distinct `server.internal_port` / `server.public_port`).
 - Upon receiving `SIGINT`, `SIGTERM`, or `SIGBREAK`, execute cleanup strictly in the order: `manager.stop_web_service()` -> `model.unload()` -> `manager.close()` to prevent NPU/GPU memory leaks, then exit with code `0`.
 
