@@ -51,11 +51,13 @@ Key configuration options (`config/config.json`):
 | `server` | `public_port` | Public LAN port forwarded via `portproxy` | `8000` |
 | `runtime` | `device` | Target hardware (`auto` / `npu` / `gpu` / `cpu`). `auto` detects registered EPs via `discover_eps()` and prioritizes `npu` (OpenVINO/QNN) -> `gpu` (CUDA/DML/WebGPU/TensorRT) -> `cpu`. | `auto` |
 | `runtime` | `strict_device` | Fail with non-zero exit if no matching variant exists | `false` |
+| `runtime` | `log_level` | Log level (`DEBUG` / `INFO` / `WARNING` / `ERROR` / `CRITICAL`) for both the daemon (`foundry_daemon.log`) and the SDK (`foundry.core<date>.log`). Both are written to `logging.dir`. For troubleshooting, set `DEBUG` and restart the daemon. | `INFO` |
 | `model` | `alias` | Default catalog model alias | `phi-4-mini` |
 | `model` | `device_aliases` | Per-device model alias map (e.g. `npu`, `gpu`, `cpu`) | `{"npu": "phi-4-mini", "gpu": "qwen2.5-7b-instruct"}` |
 | `model` | `variant_id` | Explicit variant ID override (takes precedence over `alias` / `device_aliases`) | `null` |
 | `model` | `auto_download` | Automatically download via `model.download()` if not cached | `true` |
-| `parameters` | `context_length` | Override `search.max_length` in `genai_config.json` | `4096` |
+| `parameters` | `context_length` | Override `search.max_length` in `genai_config.json` (input + output tokens). `null` keeps the model's own limit; larger values are clamped to it. | `null` |
+| `parameters` | `max_tokens` | Not applied: `genai_config.json` has no equivalent setting. Send `max_tokens` in each API request instead. | `null` |
 
 ## Operations
 

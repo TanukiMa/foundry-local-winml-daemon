@@ -22,8 +22,8 @@
     "auto_download": true
   },
   "parameters": {
-    "context_length": 4096,
-    "max_tokens": 1024,
+    "context_length": null,
+    "max_tokens": null,
     "temperature": 0.7,
     "top_p": 0.9,
     "top_k": 40,
