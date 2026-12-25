@@ -13,7 +13,7 @@ from pathlib import Path
 from foundry_local_sdk import Configuration, FoundryLocalManager
 
 from foundry_daemon.config import DaemonConfig, load_config
-from foundry_daemon.engine import FoundryDaemonEngine, _get_catalog
+from foundry_daemon.engine import SDK_LOG_LEVELS, FoundryDaemonEngine, _get_catalog
 
 
 def _setup_logging(config: DaemonConfig) -> None:
@@ -124,7 +124,7 @@ def select_models_interactive(config_path: Path) -> int:
     sdk_config = Configuration(
         app_name=config.runtime.app_name,
         model_cache_dir=str(Path(config.runtime.model_cache_dir).resolve()),
-        log_level=config.runtime.log_level,
+        log_level=SDK_LOG_LEVELS[config.runtime.log_level],
     )
     FoundryLocalManager.initialize(sdk_config)
     manager = FoundryLocalManager.instance
