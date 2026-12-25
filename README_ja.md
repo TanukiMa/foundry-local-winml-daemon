@@ -51,11 +51,13 @@ Copy-Item config\config.example.json config\config.json
 | `server` | `public_port` | LAN 公開用ポート（`portproxy` で転送） | `8000` |
 | `runtime` | `device` | 使用デバイス (`auto` / `npu` / `gpu` / `cpu`)。`auto` の場合は `discover_eps()` の結果から `npu` → `gpu` → `cpu` の順で自動判定します。 | `auto` |
 | `runtime` | `strict_device` | 指定デバイスのバリアントが無い場合にエラー終了するか | `false` |
+| `runtime` | `log_level` | ログレベル (`DEBUG` / `INFO` / `WARNING` / `ERROR` / `CRITICAL`)。daemon（`foundry_daemon.log`）と SDK（`foundry.core<日付>.log`）の両方に適用され、どちらも `logging.dir` に出力されます。調査時は `DEBUG` にして daemon を再起動します。 | `INFO` |
 | `model` | `alias` | デフォルトのカタログモデルエイリアス | `phi-4-mini` |
 | `model` | `device_aliases` | デバイス別のモデルエイリアスマップ（`npu` / `gpu` / `cpu`） | `{"npu": "phi-4-mini", "gpu": "qwen2.5-7b-instruct"}` |
 | `model` | `variant_id` | 明示的なバリアント ID（指定時は `alias` / `device_aliases` より優先） | `null` |
 | `model` | `auto_download` | 未キャッシュ時に `model.download()` で自動ダウンロードするか | `true` |
-| `parameters` | `context_length` | `genai_config.json` の `search.max_length` 上書き値 | `4096` |
+| `parameters` | `context_length` | `genai_config.json` の `search.max_length` 上書き値（入力 + 出力のトークン数）。`null` はモデル本来の上限を使用し、それより大きい値は上限に丸められます。 | `null` |
+| `parameters` | `max_tokens` | 適用されません（`genai_config.json` に対応する設定がないため）。API リクエストごとに `max_tokens` を指定してください。 | `null` |
 
 ## 運用方法
 
