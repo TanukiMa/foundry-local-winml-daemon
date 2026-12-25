@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from foundry_local_sdk import Configuration, FoundryLocalManager
+from foundry_local_sdk.logging_helper import LogLevel
 
 from foundry_daemon.config import DaemonConfig, ParametersConfig
 
@@ -18,6 +19,15 @@ DEVICE_EP_PRIORITY: dict[str, tuple[str, ...]] = {
     "npu": ("openvino-npu", "qnn-npu", "npu"),
     "gpu": ("cuda", "dml", "openvino-gpu", "gpu"),
     "cpu": ("cpu",),
+}
+
+# The SDK uses its own level names, not the Python logging ones.
+SDK_LOG_LEVELS: dict[str, LogLevel] = {
+    "DEBUG": LogLevel.DEBUG,
+    "INFO": LogLevel.INFORMATION,
+    "WARNING": LogLevel.WARNING,
+    "ERROR": LogLevel.ERROR,
+    "CRITICAL": LogLevel.FATAL,
 }
 
 
@@ -73,67 +83,64 @@ def _match_variant_for_device(model: Any, device: str) -> Any | None:
 
 
 def _patch_genai_config(model: Any, params: ParametersConfig) -> None:
-    """Back up genai_config.json (.bak) and apply context_length and default search parameters."""
-    has_overrides = any(
-        v is not None
-        for v in (
-            params.context_length,
-            params.max_tokens,
-            params.temperature,
-            params.top_p,
-            params.top_k,
-            params.repetition_penalty,
-            params.seed,
+    """Apply context_length and default search parameters to genai_config.json.
+
+    Values are always computed from the pristine backup (.bak), so lowering, raising, or
+    removing an override in config.json takes effect on the next start.
+    """
+    if params.max_tokens is not None:
+        logger.warning(
+            "parameters.max_tokens is not applied: genai_config.json has no equivalent setting. "
+            "Send max_tokens in each API request instead."
         )
-    )
-    if not has_overrides:
+
+    # Keys must be ones ONNX Runtime GenAI knows; an unknown search key makes model loading fail.
+    overrides: dict[str, Any] = {
+        "max_length": params.context_length,
+        "temperature": params.temperature,
+        "top_p": params.top_p,
+        "top_k": params.top_k,
+        "repetition_penalty": params.repetition_penalty,
+        "random_seed": params.seed,
+    }
+    overrides = {key: value for key, value in overrides.items() if value is not None}
+
+    try:
+        genai_config_path = Path(model.get_path()) / "genai_config.json"
+    except Exception:
+        logger.warning("Model path is unavailable; skipping genai_config.json parameter overrides.", exc_info=True)
         return
 
-    model_path = getattr(model, "path", None) or getattr(model, "cache_path", None)
-    if not model_path:
-        logger.warning("Model cache path is unavailable; skipping genai_config.json parameter overrides.")
-        return
-
-    genai_config_path = Path(model_path) / "genai_config.json"
     if not genai_config_path.is_file():
         logger.warning("genai_config.json not found at %s; skipping parameter overrides.", genai_config_path)
         return
 
     backup_path = genai_config_path.with_suffix(".json.bak")
     if not backup_path.exists():
+        if not overrides:
+            return
         shutil.copy2(genai_config_path, backup_path)
         logger.info("Backed up genai_config.json to %s", backup_path)
 
-    data = json.loads(genai_config_path.read_text(encoding="utf-8"))
+    data = json.loads(backup_path.read_text(encoding="utf-8"))
     search = data.setdefault("search", {})
 
-    if params.context_length is not None:
-        max_supported = search.get("max_length")
-        target_len = params.context_length
-        if isinstance(max_supported, int) and max_supported > 0 and target_len > max_supported:
-            logger.warning(
-                "Requested context_length (%d) exceeds model max_length (%d); clamping to %d.",
-                target_len,
-                max_supported,
-                max_supported,
-            )
-            target_len = max_supported
-        search["max_length"] = target_len
+    max_supported = search.get("max_length")
+    requested = overrides.get("max_length")
+    if requested is not None and isinstance(max_supported, int) and 0 < max_supported < requested:
+        logger.warning(
+            "Requested context_length (%d) exceeds model max_length (%d); clamping to %d.",
+            requested,
+            max_supported,
+            max_supported,
+        )
+        overrides["max_length"] = max_supported
 
-    param_mapping: dict[str, Any] = {
-        "max_new_tokens": params.max_tokens,
-        "temperature": params.temperature,
-        "top_p": params.top_p,
-        "top_k": params.top_k,
-        "repetition_penalty": params.repetition_penalty,
-        "seed": params.seed,
-    }
-    for key, value in param_mapping.items():
-        if value is not None:
-            search[key] = value
+    search.update(overrides)
 
     genai_config_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    logger.info("Updated genai_config.json search parameters.")
+    logger.info("Updated %s search parameters: %s", genai_config_path, overrides)
+    logger.debug("Effective genai_config.json search section: %s", search)
 
 
 class FoundryDaemonEngine:
@@ -151,9 +158,11 @@ class FoundryDaemonEngine:
         sdk_config = Configuration(
             app_name=self.config.runtime.app_name,
             model_cache_dir=str(Path(self.config.runtime.model_cache_dir).resolve()),
-            log_level=self.config.runtime.log_level,
+            logs_dir=str(Path(self.config.logging.dir).resolve()),
+            log_level=SDK_LOG_LEVELS[self.config.runtime.log_level],
             web=Configuration.WebService(urls=web_url),
         )
+        logger.debug("Effective daemon configuration: %s", self.config.model_dump_json())
         logger.info("Initializing FoundryLocalManager (web=%s)...", web_url)
         FoundryLocalManager.initialize(sdk_config)
         self.manager = FoundryLocalManager.instance
@@ -186,6 +195,7 @@ class FoundryDaemonEngine:
                     f"Model alias '{selected_alias}' (for device '{target_device}') was not found in the catalog."
                 )
 
+            logger.debug("Available variants: %s", [getattr(v, "id", v) for v in self.model.variants])
             variant = _match_variant_for_device(self.model, target_device)
             if variant is not None:
                 logger.info("Selecting %s variant: %s", target_device.upper(), getattr(variant, "id", variant))
